@@ -225,6 +225,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-grad
         <a href="#issuances" data-v="issuances">Issuances</a>
         <a href="#registrar" data-v="registrar">Registrar</a>
         <a href="#library" data-v="library">Library</a>
+        <a href="inset2026.html" id="insetTab" hidden>INSET 2026</a>
         <a href="#emis" data-v="emis" id="emisTab" hidden>EMIS</a>
         <a href="#analytics" data-v="analytics" id="anaTab" hidden>Site Analytics</a>
         <a href="#admin" data-v="admin" id="adminTab" hidden>Admin</a>
@@ -447,7 +448,7 @@ addEventListener("hashchange",()=>{route();scrollTo({top:0})});
 let JUST_LOGGED=false;
 async function startApp(){route.last=null;if(ME)getGeo().then(()=>{logEvent(JUST_LOGGED?"login":"return",location.hash.slice(1)||"dashboard");JUST_LOGGED=false});$("authScreen").hidden=true;$("app").hidden=false;
   $("guestBox").hidden=!!ME;$("userBox").hidden=!ME;if(ME){$("meName").textContent=ME.full_name||ME.email;$("meRole").textContent=ME.role}else{$("locLine").innerHTML=""}
-  $("adminTab").hidden=!CAN.admin();$("anaTab").hidden=!CAN.admin();$("emisTab").hidden=!CAN.emisView();$("e_save").hidden=!CAN.emisEdit();$("r_addBtn").hidden=!CAN.addLR();$("i_addBtn").hidden=!CAN.addIss();$("l_addBtn").hidden=!CAN.lib();$("restoreP").hidden=LIVE;
+  $("adminTab").hidden=!CAN.admin();$("insetTab").hidden=!is("Admin","Teacher");$("anaTab").hidden=!CAN.admin();$("emisTab").hidden=!CAN.emisView();$("e_save").hidden=!CAN.emisEdit();$("r_addBtn").hidden=!CAN.addLR();$("i_addBtn").hidden=!CAN.addIss();$("l_addBtn").hidden=!CAN.lib();$("restoreP").hidden=LIVE;
   await loadAll();route();renderAll()}
 function renderAll(){if(CAN.admin())renderAnalytics();renderEmis();renderDash();renderRes();renderIss();renderForms();renderGReq();renderLib();if(CAN.admin())renderUsers()}
 
