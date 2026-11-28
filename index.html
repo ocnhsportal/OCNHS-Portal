@@ -186,7 +186,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-grad
         <label class="f">I am a<select id="up_role"><option>Student</option><option>Teacher</option><option>Staff</option></select></label>
         <label class="f">Grade and section, or office<input id="up_sec" placeholder="e.g. Grade 9 – Rizal, or Registrar's Office"></label>
         <label class="f">Email (used to log in)<input id="up_email" type="email" autocomplete="username" required></label>
-        <label class="f" id="up_depedL">DepEd email<input id="up_deped" type="email" placeholder="name@deped.gov.ph"></label>
+        <label class="f" id="up_depedL">DepEd email (optional: leave blank if you don't have one yet)<input id="up_deped" type="email" placeholder="name@deped.gov.ph"></label>
         <label class="f">Mobile number<input id="up_phone" inputmode="tel" placeholder="e.g. 0917 123 4567"></label>
         <p class="privnote">🔒 Don't worry: your DepEd email and mobile number can be seen only by the admin.</p>
         <label class="f">Password (at least 8 characters)<input id="up_pass" type="password" minlength="8" autocomplete="new-password" required></label>
@@ -432,7 +432,7 @@ $("inForm").onsubmit=async e=>{e.preventDefault();try{const p=await AUTH.signIn(
   if(p.status!=="approved"){authMsg(p.status==="pending"?"Your account is waiting for the admin's approval.":"Your account is disabled. Please contact the admin.");await AUTH.signOut();return}
   ME=p;$("in_pass").value="";JUST_LOGGED=true;startApp()}catch(x){authMsg(x.message||"Could not log in.")}};
 $("upForm").onsubmit=async e=>{e.preventDefault();const role=$("up_role").value,dep=$("up_deped").value.trim().toLowerCase(),ph=$("up_phone").value.trim();
-  if(role!=="Student"&&!/@deped\.gov\.ph$/.test(dep)){authMsg("Please enter your DepEd email (ending in @deped.gov.ph).");return}
+  if(dep&&!/@deped\.gov\.ph$/.test(dep)){authMsg("Your DepEd email must end in @deped.gov.ph. If you don't have one yet, leave it blank.");return}
   if(role!=="Student"&&ph.replace(/\D/g,"").length<10){authMsg("Please enter your mobile number.");return}
   try{await AUTH.signUp({name:$("up_name").value.trim(),role,sec:$("up_sec").value.trim(),email:$("up_email").value,pass:$("up_pass").value,deped:dep,phone:ph});$("upForm").reset();authMsg("Account created. Please wait for the admin to approve it, then log in.",true)}catch(x){authMsg(x.message||"Could not create the account.")}};
 $("logoutBtn").onclick=async()=>{await logEvent("logout","");await AUTH.signOut();ME=null;try{sessionStorage.removeItem("ocnhs-geo")}catch(e){}GEO=null;GEO_P=null;startApp();toast("Logged out")};
