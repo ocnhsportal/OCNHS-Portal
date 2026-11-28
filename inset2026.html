@@ -136,6 +136,25 @@
   .msg{padding:10px 14px;border-radius:8px;margin:10px 0;font-size:14px}
   .msg.good{background:var(--g100);color:var(--g900)}
   .msg.badm{background:#FDECEA;color:var(--red)}
+  /* ---------- pre-test / post-test ---------- */
+  .tq{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .tq .stem{font-weight:600;margin-bottom:8px;line-height:1.45}
+  .tq.bad{border-color:var(--red);background:#FDECEA}
+  .tq .err{display:none;color:var(--red);font-size:13px;margin-top:4px}
+  .tq.bad .err{display:block}
+  .ch{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:8px;border:1px solid transparent;margin:3px 0;line-height:1.4}
+  label.ch{cursor:pointer}
+  label.ch:hover{background:#F2F9F4}
+  .ch input{margin-top:2px;width:18px;height:18px;flex:none;accent-color:var(--g700)}
+  .ch.sel{background:var(--g100);border-color:var(--g300)}
+  .ch.right{background:#E3F4E8;border-color:var(--g500)}
+  .ch.wrong{background:#FDECEA;border-color:var(--red)}
+  .ch .tag{font-style:normal;font-size:12px;font-weight:700;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--g900);color:#fff;white-space:nowrap}
+  .ch.wrong .tag{background:var(--red)}
+  .mark{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:14px;margin-right:4px}
+  .mark.ok{background:var(--g500)} .mark.no{background:var(--red)}
+  .score{font-family:"Arial Black",Arial,sans-serif;font-size:58px;color:var(--g900);line-height:1.1;margin:8px 0 2px}
+  .daybtn.done{background:#CFEBD8;color:var(--g950)}
   @media (max-width:760px){
     .hero,.start{grid-template-columns:1fr}
     .hero h1{font-size:46px}
@@ -178,6 +197,7 @@ const DEFAULTS = {
   logoUrl: "",
   departments: ["English","Filipino","Mathematics","Science","Araling Panlipunan","MAPEH","Technology and Livelihood Education","Values Education","Senior High School","Special Education","Non-teaching staff","Other"],
   positions: ["Teacher I","Teacher II","Teacher III","Teacher IV","Teacher V","Teacher VI","Teacher VII","Master Teacher I","Master Teacher II","Master Teacher III","Master Teacher IV","Head Teacher I","Head Teacher II","Head Teacher III","Head Teacher IV","Head Teacher V","Head Teacher VI","Assistant School Principal","School Principal","Non-teaching staff","Other"],
+  tests: { pre: true, post: false },
   days: [1,2,3].map(n => ({ label: "Day " + n, date: "To be announced", open: true,
     sessions: [{ title: "Session 1 title", speaker: "Speaker name" }, { title: "Session 2 title", speaker: "Speaker name" }] }))
 };
@@ -276,6 +296,7 @@ async function route() {
   const h = location.hash || "#/";
   window.scrollTo(0, 0);
   if (h.startsWith("#/day/")) return renderForm(parseInt(h.split("/")[2], 10));
+  if (h.startsWith("#/test/")) return renderTest(h.split("/")[2]);
   if (h.startsWith("#/admin")) return renderAdmin();
   return renderLanding();
 }
@@ -307,6 +328,7 @@ function renderLanding() {
     ${settings.days.map((d, i) => d.open
       ? `<a class="daybtn" href="#/day/${i + 1}">${esc(d.label.toUpperCase())} ( ${esc(d.date)} )</a>`
       : `<span class="daybtn closed">${esc(d.label.toUpperCase())} ( ${esc(d.date)} ) · Closed</span>`).join("")}
+    ${testButtonsHTML()}
   </div>
   ${footerHTML()}`;
   const sl = [...app.querySelectorAll(".slide")], dots = [...app.querySelectorAll(".dots button")];
@@ -314,6 +336,7 @@ function renderLanding() {
   const show = i => { sl[cur].classList.remove("on"); dots[cur].classList.remove("on"); cur = i; sl[cur].classList.add("on"); dots[cur].classList.add("on"); };
   dots.forEach(b => b.onclick = () => show(+b.dataset.i));
   if (sl.length > 1) slideTimer = setInterval(() => show((cur + 1) % sl.length), 4500);
+  fillTestButtons();
 }
 
 /* ---------------- evaluation form ---------------- */
@@ -439,10 +462,10 @@ function adminLogin() {
 }
 function adminShell(tab) {
   app.innerHTML = `<div class="sheet" style="max-width:960px"><div class="top">INSET 2026 · Admin</div>
-    <div class="tabs noprint"><button data-t="results">Results</button><button data-t="settings">Settings</button>
+    <div class="tabs noprint"><button data-t="results">Evaluation results</button><button data-t="tests">Pre-test and Post-test scores</button><button data-t="settings">Settings</button>
     <a class="btn light" href="#/" style="text-decoration:none;padding:8px 16px">Home</a></div><div id="adm"></div></div>`;
   app.querySelectorAll(".tabs button[data-t]").forEach(b => { b.classList.toggle("on", b.dataset.t === tab); b.onclick = () => adminShell(b.dataset.t); });
-  tab === "results" ? adminResults() : adminSettings();
+  if (tab === "results") adminResults(); else if (tab === "tests") adminTests(); else adminSettings();
 }
 
 async function adminResults() {
@@ -536,6 +559,9 @@ function adminSettings() {
         <button class="btn light" data-as="${i}" style="margin-top:6px">+ Add session</button> <button class="btn danger" data-rd="${i}" style="margin-top:6px">Remove this day</button>
       </div>`).join("")}</div>
       <button class="btn light" id="ad">+ Add day</button>
+      <h3>Pre-test and Post-test</h3>
+      <label class="check"><input type="checkbox" id="t_pre_open" ${s.tests && s.tests.pre === false ? "" : "checked"}> Pre-test is open</label>
+      <label class="check"><input type="checkbox" id="t_post_open" ${s.tests && s.tests.post === true ? "checked" : ""}> Post-test is open <span style="font-weight:400;color:var(--muted)">(tick this only at the end of the training, then click Save settings)</span></label>
       <div class="q"><label class="ql">Departments / learning areas (one per line)</label><textarea id="deps" rows="6">${esc(s.departments.join("\n"))}</textarea></div>
       <div class="q"><label class="ql">Positions (one per line)</label><textarea id="pos" rows="6">${esc(s.positions.join("\n"))}</textarea></div>
       <div id="sm"></div><button class="btn gold" id="sv">Save settings</button>`;
@@ -559,10 +585,270 @@ function adminSettings() {
       de.querySelectorAll("[data-f]").forEach(el => d[el.dataset.f] = el.type === "checkbox" ? el.checked : el.value.trim());
       d.sessions = [...de.querySelectorAll(".sess")].map(row => ({ title: row.querySelector('[data-g="title"]').value.trim(), speaker: row.querySelector('[data-g="speaker"]').value.trim() }));
     });
+    s.tests = { pre: document.getElementById("t_pre_open").checked, post: document.getElementById("t_post_open").checked };
     s.departments = document.getElementById("deps").value.split("\n").map(x => x.trim()).filter(Boolean);
     s.positions = document.getElementById("pos").value.split("\n").map(x => x.trim()).filter(Boolean);
   };
   draw();
+}
+
+/* ================= PRE-TEST AND POST-TEST ================= */
+const TEST_PARTS = [
+  "Part I: Effective Information Management and Utilization for Data-Driven Teaching and Learning",
+  "Part II: Contextualizing Instructional Materials to Address Diverse Learners' Needs",
+  "Part III: Innovative Instructional Materials Development Through Digital Tools and Available Learning Resources",
+  "Part IV: Strengthening Stakeholders' Engagement and Collaboration for Improved Educational Outcomes"
+];
+const TESTS = {
+  pre: { label: "Pre-test", items: [
+    ["What is the primary purpose of data-driven teaching in the classroom?", ["To comply with administrative submission deadlines", "To adjust instructional strategies based on learner performance evidence", "To compare teachers' grading styles across departments", "To reduce the number of summative assessments given per quarter"]],
+    ["A Grade 9 teacher notices through item analysis that 65% of the class missed questions on quadratic equations. What is the most appropriate data-driven action?", ["Proceed to the next module to stay on the curriculum guide schedule", "Conduct targeted remediation and reteach the specific concept using a different approach", "Give a bonus project to raise the students' failing grades", "Record the scores and wait until the quarterly exam to see if they improve"]],
+    ["Which practice best demonstrates effective information management of learner records?", ["Keeping raw scores on loose sheets of paper for quick access", "Organizing longitudinal learner data in secure, searchable digital trackers", "Posting individual student grades publicly to motivate low performers", "Deleting previous quarter records once final grades are submitted"]],
+    ["When analyzing assessment data, what does high frequency of errors on a specific test item usually indicate?", ["The students did not study hard enough for the exam", "There is either a gap in instruction or a flaw in how the test item was constructed", "The passing score threshold should be lowered for that test", "Advanced learners are dominating the class curve"]],
+    ["Under the Data Privacy Act of 2012, how should teachers handle sensitive learner information (e.g., health records, family background, or academic struggles)?", ["Share them freely in the faculty group chat for transparency", "Store them in password-protected files and share only with authorized personnel", "Allow student leaders to encode the data to save time", "Publish summary profiles on the school's public bulletin board"]],
+    ["Which statement best defines the \"localization\" of instructional materials in the DepEd curriculum?", ["Translating all English textbooks into the Mother Tongue", "Relating learning content and examples to the immediate community and local culture", "Removing national standards to focus solely on municipal history", "Using only locally manufactured school supplies in the classroom"]],
+    ["A Science teacher in Oroquieta City uses local marine life from Panguil Bay and coastal conservation issues as examples when teaching ecosystems. This practice is an example of:", ["Indigenization", "Localization", "Standardization", "Remediation"]],
+    ["Why is contextualizing instructional materials essential for diverse learners?", ["It lowers the cognitive demand of the lesson for struggling students", "It makes abstract concepts meaningful by connecting them to learners' lived experiences", "It eliminates the need for differentiated instruction", "It ensures all students answer the exact same worksheet"]],
+    ["When adapting a lesson for a class with mixed readiness levels and learning styles, which approach is most effective?", ["Giving advanced learners twice as many worksheets to keep them busy", "Providing tiered activities that target the same competency at varying levels of complexity", "Grouping all struggling learners together and giving them unrelated tasks", "Delivering a purely lecture-based lesson to ensure equal exposure to content"]],
+    ["Before utilizing a contextualized learning resource in class, what must a teacher ensure first?", ["The material is visually colorful and heavily decorated", "The material remains strictly aligned with the Most Essential Learning Competencies (MELCs)", "The material is approved by the local barangay council", "The material can be completed in under ten minutes"]],
+    ["What is the primary role of digital tools in developing innovative instructional materials?", ["To replace teacher facilitation during class hours", "To enhance interactivity, accessibility, and engagement in achieving learning goals", "To showcase the teacher's advanced technical skills", "To eliminate the use of printed modules and textbooks"]],
+    ["Which platform is officially provided by DepEd to give teachers and learners free access to digitized self-learning modules, videos, and interactive materials?", ["DepEd Learning Resource Portal (LRMDS)", "National Statistics Office Portal", "Civil Service Commission Portal", "Philippine Health Insurance Portal"]],
+    ["A school experiences intermittent internet connectivity. Which digital innovation strategy is most practical for classroom use?", ["Requiring live synchronous video calls every afternoon", "Creating offline-accessible interactive presentations, local video files, or QR-linked modules", "Assigning cloud-based collaborative projects that require constant high-speed data", "Canceling technology integration until fiber internet is installed"]],
+    ["When selecting images, videos, or texts from the internet to include in a teacher-made digital module, what must be observed?", ["Using any file found on search engines since it is for educational use", "Checking Creative Commons licenses, respecting copyright, and citing sources properly", "Removing watermarks so the presentation looks cleaner", "Downloading only paid resources using personal funds"]],
+    ["Which principle of multimedia design improves learner comprehension in teacher-made slide decks?", ["Putting the entire lecture script on every slide so students can read along", "Combining concise key text with relevant visuals to avoid cognitive overload", "Using different sound effects and spinning animations for every bullet point", "Using bright neon backgrounds with small decorative fonts"]],
+    ["Who are considered external stakeholders in a public secondary school?", ["Subject teachers and department heads", "Guidance counselors and school nurses", "Parents, alumni, local government units (LGUs), and private sector partners", "Supreme Secondary Learner Government (SSLG) officers"]],
+    ["What is the main objective of building strong school-community partnerships?", ["To transfer the school's instructional duties to parents", "To mobilize shared resources and support systems that improve holistic learner outcomes", "To fulfill annual Brigada Eskwela documentation requirements only", "To solicit cash donations exclusively from wealthy business owners"]],
+    ["Which strategy is most effective for encouraging active parent participation in student learning?", ["Contacting parents only when their child commits a disciplinary infraction", "Establishing regular, two-way communication that shares both learner progress and ways to support at home", "Conducting meetings exclusively during weekday working hours without alternatives", "Sending complex educational jargon in written memos"]],
+    ["How can a teacher best collaborate with local industry or LGU partners to enhance instruction?", ["Invite local professionals as resource speakers or arrange contextualized immersion/field experiences", "Ask partners to grade student performance tasks", "Rely on partners to write the daily lesson logs", "Limit engagement to annual graduation sponsorships"]],
+    ["What characterizes sustainable stakeholder collaboration?", ["One-time gift-giving events during the holiday season", "Mutual trust, transparent reporting of outcomes, and shared accountability for learner success", "Sole reliance on the school principal to maintain all external relationships", "Formal memoranda of agreement that are never reviewed or implemented"]]
+  ] },
+  post: { label: "Post-test", items: [
+    ["How does data-driven instruction primarily benefit classroom teaching?", ["It reduces teachers' lesson preparation time", "It provides objective evidence to guide instructional adjustments and interventions", "It standardizes all classroom activities across different grade levels", "It replaces formative assessments with quarterly exams"]],
+    ["After checking a diagnostic test, an English teacher finds that most students struggled with subject-verb agreement while excelling in vocabulary. What should the teacher do next?", ["Spend equal review time on both vocabulary and grammar", "Allocate targeted instructional time to reteach subject-verb agreement using varied strategies", "Move directly to literature lessons to finish the quarter on time", "Give everyone an automatic passing mark on the diagnostic test"]],
+    ["Which system best supports effective information management for tracking learner progress over time?", ["Relying on memory to recall which students need help", "Maintaining organized, regularly updated digital class records with clear performance indicators", "Keeping unlabelled stacks of checked quizzes in a cabinet", "Recording only final quarterly grades without formative assessment logs"]],
+    ["If an item analysis reveals that nearly all high-performing and low-performing students answered a specific multiple-choice question incorrectly, what is the best conclusion?", ["The question is an effective measure of mastery", "The item may be poorly worded, ambiguous, or covers an untaught competency", "The students intentionally skipped the item", "The test was too easy overall"]],
+    ["Which action violates data privacy principles in managing learner information?", ["Encrypting digital spreadsheets containing learner grades", "Sending a full class list with individual grades and remarks in a public parent group chat", "Discussing a learner's academic intervention plan privately with their parent", "Restricting access to counseling records to authorized staff"]],
+    ["Which scenario best illustrates \"contextualization\" in teaching?", ["Requiring students to memorize foreign currency exchange rates exclusively", "Designing Math word problems around local agricultural produce and market pricing in Misamis Occidental", "Using unmodified foreign worksheets to test global awareness", "Prohibiting the use of local examples in academic writing"]],
+    ["Incorporating local folklore, indigenous practices, and community heritage into Araling Panlipunan or MAPEH lessons is known as:", ["Indigenization", "Digitization", "Automation", "Acceleration"]],
+    ["How does contextualized instruction support inclusivity in a diverse classroom?", ["It lowers academic expectations for marginalized learners", "It validates learners' cultural backgrounds and bridges familiar experiences with new concepts", "It forces all students to learn at the exact same pace", "It eliminates the need for assessment rubrics"]],
+    ["A teacher prepares reading passages on the same topic at three different complexity levels to match students' reading readiness. Which instructional principle is applied?", ["Grade inflation", "Differentiated instruction", "Rote memorization", "Whole-class lecturing"]],
+    ["What is the non-negotiable requirement when modifying or contextualizing instructional materials?", ["They must remain faithful to the target curriculum standards and learning competencies", "They must be written entirely in the local dialect regardless of the subject", "They must be published commercially before classroom use", "They must exclude national or global perspectives"]],
+    ["What is the key indicator of effective technology integration in instructional materials?", ["Using the newest and most expensive software available", "Measurable improvement in learner engagement, understanding, and skill mastery", "Converting every paper worksheet into a PDF without changing the activity", "Requiring students to use smartphones for every minute of the period"]],
+    ["Which practice maximizes available learning resources in a public school setting?", ["Ignoring existing DepEd LR Portal modules and creating everything from scratch", "Curating, adapting, and enhancing existing quality-assured DepEd resources to fit local class needs", "Using outdated textbooks without checking alignment with the current curriculum", "Relying solely on unverified social media posts for lesson content"]],
+    ["To ensure equity for learners without home internet access, how should a teacher design digital learning materials?", ["Use only streaming-dependent web apps for homework", "Provide downloadable offline packages, flash drive copies, or printable companions alongside digital tools", "Excuse offline learners from submitting performance tasks", "Grade offline learners lower due to lack of digital output"]],
+    ["Which digital resource is safest and most ethical to use when creating teacher-made instructional videos or modules?", ["Copyrighted movie clips downloaded from unauthorized sites", "Open Educational Resources (OER) and public domain media with proper attribution", "Screenshots of paid textbooks shared publicly online", "Uncredited blog articles copied word-for-word"]],
+    ["How can a teacher prevent cognitive overload when designing digital visual aids?", ["Fill every corner of the screen with text, charts, and decorative GIFs", "Highlight key concepts using clear hierarchy, whitespace, and purposeful visuals", "Read long paragraphs verbatim from the screen", "Use complex transitions between every single word"]],
+    ["Which group represents an internal stakeholder in the school community?", ["Barangay officials", "Local business owners", "Learners and teaching personnel", "Non-Government Organizations (NGOs)"]],
+    ["Why is stakeholder collaboration vital for improving educational outcomes?", ["It shifts financial responsibility away from the government", "It creates a supportive ecosystem that addresses learners' academic, social, and resource needs", "It allows external groups to dictate the national curriculum", "It reduces the need for school improvement planning"]],
+    ["Which approach fosters meaningful parent-teacher partnership throughout the school year?", ["Limiting interaction to card-giving day once every quarter", "Proactive, respectful communication focusing on shared goals for the learner's growth", "Blaming parents during conferences for students' academic gaps", "Sending uniform automated messages without opportunity for feedback"]],
+    ["A Technical-Vocational-Livelihood (TVL) or Science teacher partners with local experts in Oroquieta City to mentor students on project-based tasks. What is the primary benefit of this collaboration?", ["It reduces the teacher's workload during class hours", "It connects classroom theory to real-world community applications and career pathways", "It guarantees immediate employment for all students", "It replaces the need for classroom assessments"]],
+    ["What sustains long-term partnerships between schools and community stakeholders?", ["Frequent solicitation letters without follow-up updates", "Recognizing partner contributions, sharing impact data, and co-planning initiatives", "Keeping school performance data confidential from the School Governing Council (SGC)", "Restricting collaboration to physical infrastructure repairs only"]]
+  ] }
+};
+const LETTERS = ["A", "B", "C", "D"];
+// Pre-test is open unless the admin closes it. Post-test stays CLOSED until the admin opens it (Admin → Settings).
+const testOpen = kind => { const t = settings.tests || {}; return kind === "pre" ? t.pre !== false : t.post === true; };
+
+/* The answer key is kept in Supabase (inset-tests.sql), not in this page.
+   It is sent back only after a teacher submits that test (or to the admin). */
+async function myTests() {
+  if (PREVIEW) return { error: { message: "The Pre-test and Post-test work only when the page is connected to Supabase." } };
+  const r = await sb.from("inset_tests").select("*").eq("user_id", ME.id);
+  if (r.error) return { error: r.error };
+  const k = await sb.rpc("inset_test_keys");
+  if (k.error) return { error: k.error };
+  const rows = {}; r.data.forEach(x => rows[x.kind] = x);
+  return { rows, keys: k.data || {} };
+}
+async function submitTest(kind, answers, name, department) {
+  const r = await sb.rpc("inset_submit_test", { p_kind: kind, p_answers: answers, p_name: name, p_department: department });
+  return r.error ? { error: r.error } : { data: r.data };
+}
+async function listTests() {
+  const out = []; let from = 0;
+  while (true) {
+    const r = await sb.from("inset_tests").select("*").order("created_at").range(from, from + 999);
+    if (r.error) return { error: r.error };
+    out.push(...r.data); if (r.data.length < 1000) break; from += 1000;
+  }
+  const k = await sb.rpc("inset_test_keys");
+  if (k.error) return { error: k.error };
+  return { data: out, keys: k.data || {} };
+}
+
+function testButtonsHTML() {
+  return `<h3 style="margin-top:18px">Pre-test and Post-test</h3>
+    <a class="daybtn" id="tb_pre" href="#/test/pre">PRE-TEST</a>
+    <a class="daybtn" id="tb_post" href="#/test/post">POST-TEST</a>`;
+}
+async function fillTestButtons() {
+  const pre = document.getElementById("tb_pre"), post = document.getElementById("tb_post");
+  if (!pre) return;
+  const set = (el, text, cls) => { el.textContent = text; el.className = "daybtn" + (cls ? " " + cls : ""); };
+  if (!testOpen("pre")) set(pre, "PRE-TEST · Closed", "closed");
+  if (!testOpen("post")) set(post, "POST-TEST · Not open yet", "closed");
+  if (PREVIEW) return;
+  const t = await myTests();
+  if (t.error) return;
+  if (t.rows.pre) set(pre, `PRE-TEST · Done (${t.rows.pre.score}/${t.rows.pre.total}) · View`, "done");
+  if (t.rows.post) set(post, `POST-TEST · Done (${t.rows.post.score}/${t.rows.post.total}) · View`, "done");
+  else if (!testOpen("post")) set(post, "POST-TEST · Not open yet", "closed");
+  else if (!t.rows.pre) set(post, "POST-TEST · Finish the Pre-test first", "closed");
+}
+
+async function renderTest(kind) {
+  const T = TESTS[kind];
+  if (!T) { location.hash = "#/"; return; }
+  const shell = inner => { app.innerHTML = `<div class="sheet">${inner}</div>${footerHTML()}`; };
+  const homeBtn = `<a class="btn light" href="#/" style="text-decoration:none">Back to home</a>`;
+  shell(`<p>Loading…</p>`);
+  const t = await myTests();
+  if (t.error) { shell(`<div class="top">INSET 2026 · ${T.label}</div><div class="msg badm">${esc(t.error.message)}</div>${homeBtn}`); return; }
+  if (t.rows[kind]) return showResult(kind, t.rows[kind].answers, t.rows[kind].score, t.rows[kind].total, t.keys[kind]);
+  if (!testOpen(kind)) { shell(`<div class="done"><h2>The ${T.label} is not open yet.</h2><p>${kind === "post" ? "The admin will open the Post-test at the end of the training." : "Please wait for the admin to open it."}</p>${homeBtn}</div>`); return; }
+  if (kind === "post" && !t.rows.pre) {
+    shell(`<div class="done"><h2>Finish the Pre-test first</h2><p>The Post-test opens after you submit the Pre-test.</p><a class="btn" href="#/test/pre" style="text-decoration:none">Take the Pre-test</a> ${homeBtn}</div>`); return;
+  }
+
+  const state = { answers: Array(T.items.length).fill(null), name: ME && ME.full_name ? ME.full_name.toUpperCase() : "", department: "" };
+
+  function intro() {
+    app.innerHTML = `<section class="start">
+      <div class="art">${logoHTML()}<div style="height:18px"></div><div class="w">INSET<br><span>2026</span></div><p style="margin-top:16px;opacity:.9">${esc(settings.school)}</p></div>
+      <div class="panel"><h2>${esc(T.label)}</h2>
+        <p>${T.items.length} multiple-choice items. Read each item carefully and choose the letter of the best answer.</p>
+        <p><b>You can take the ${esc(T.label)} only once.</b> After you submit, you will see your score and the correct answers.</p>
+        <div class="q" data-req><label class="ql" for="t_name">Name of Participant <span class="req">*</span></label><div class="hint">ALL CAPS (Last Name, First Name M.I.)</div>
+          <input type="text" id="t_name" value="${esc(state.name)}" oninput="this.value=this.value.toUpperCase()" autocomplete="name"><div class="err">Please enter your name.</div></div>
+        <div class="q" data-req><label class="ql" for="t_dep">Department / Learning Area <span class="req">*</span></label>
+          <select id="t_dep"><option value="">Select your answer</option>${settings.departments.map(o => `<option ${state.department === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select><div class="err">Please select an answer.</div></div>
+        <div><button class="btn" id="go">Start the ${esc(T.label)}</button> ${homeBtn}</div></div></section>${footerHTML()}`;
+    document.getElementById("go").onclick = () => {
+      state.name = document.getElementById("t_name").value.trim();
+      state.department = document.getElementById("t_dep").value;
+      let ok = true;
+      app.querySelectorAll(".q[data-req]").forEach(q => { const el = q.querySelector("input,select"); const good = el.value.trim() !== ""; q.classList.toggle("bad", !good); if (!good) ok = false; });
+      if (ok) paper();
+    };
+  }
+
+  function paper() {
+    let html = `<div class="top">INSET 2026 · ${esc(T.label)}</div><div class="req">* Answer all ${T.items.length} items</div>`;
+    T.items.forEach((it, i) => {
+      if (i % 5 === 0) html += `<div class="sec">${esc(TEST_PARTS[i / 5])}</div>`;
+      html += `<div class="tq" data-i="${i}"><div class="stem">${i + 1}. ${esc(it[0])}</div>
+        ${it[1].map((c, j) => `<label class="ch${state.answers[i] === LETTERS[j] ? " sel" : ""}"><input type="radio" name="tq${i}" value="${LETTERS[j]}" ${state.answers[i] === LETTERS[j] ? "checked" : ""}><span><b>${LETTERS[j]}.</b> ${esc(c)}</span></label>`).join("")}
+        <div class="err">Please choose an answer.</div></div>`;
+    });
+    html += `<div id="formMsg"></div><div class="nav"><div><button class="btn light" id="back">Back</button> <button class="btn" id="sub">Submit</button></div>
+      <div class="prog"><span id="cnt">0</span> of ${T.items.length} answered<span class="bar"><i id="cbar" style="width:0%"></i></span></div></div>`;
+    shell(html);
+    const count = () => { const n = state.answers.filter(Boolean).length; document.getElementById("cnt").textContent = n; document.getElementById("cbar").style.width = (n / T.items.length * 100) + "%"; };
+    app.querySelectorAll(".tq input").forEach(inp => inp.onchange = () => {
+      const box = inp.closest(".tq"), i = +box.dataset.i;
+      state.answers[i] = inp.value; box.classList.remove("bad");
+      box.querySelectorAll(".ch").forEach(l => l.classList.toggle("sel", l.querySelector("input").checked));
+      count();
+    });
+    count();
+    document.getElementById("back").onclick = intro;
+    const sub = document.getElementById("sub");
+    let armed = false;
+    sub.onclick = async () => {
+      const missing = [...app.querySelectorAll(".tq")].filter(b => !state.answers[+b.dataset.i]);
+      missing.forEach(b => b.classList.add("bad"));
+      if (missing.length) { missing[0].scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+      if (!armed) { armed = true; sub.textContent = "Click again to submit (you cannot change your answers after this)"; return; }
+      sub.disabled = true; sub.textContent = "Submitting…";
+      const r = await submitTest(kind, state.answers, state.name, state.department);
+      if (r.error) {
+        document.getElementById("formMsg").innerHTML = `<div class="msg badm">Sorry, your answers were not saved. ${esc(r.error.message)} Please check your internet and click Submit again.</div>`;
+        sub.disabled = false; armed = false; sub.textContent = "Submit"; return;
+      }
+      showResult(kind, state.answers, r.data.score, r.data.total, r.data.key);
+    };
+  }
+
+  function showResult(kind2, answers, score, total, key) {
+    const pct = total ? Math.round(score / total * 100) : 0;
+    let html = `<div class="done" style="padding:16px 10px"><div class="eyebrow" style="color:var(--g500)">INSET 2026 · ${esc(TESTS[kind2].label)}</div>
+      <div class="score">${score} / ${total}</div><p style="margin:0 0 6px;font-size:18px">${pct}%</p>
+      <p class="note" style="margin-top:0">Below are your answers and the correct answers.</p></div>`;
+    TESTS[kind2].items.forEach((it, i) => {
+      if (i % 5 === 0) html += `<div class="sec">${esc(TEST_PARTS[i / 5])}</div>`;
+      const mine = answers ? answers[i] : null, right = key ? key[i] : null, ok = mine && mine === right;
+      html += `<div class="tq"><div class="stem">${ok ? `<span class="mark ok">✓</span>` : `<span class="mark no">✗</span>`} ${i + 1}. ${esc(it[0])}</div>
+        ${it[1].map((c, j) => { const L = LETTERS[j]; const cls = L === right ? " right" : (L === mine ? " wrong" : "");
+          return `<div class="ch${cls}"><span><b>${L}.</b> ${esc(c)}${L === right ? ` <i class="tag">Correct answer</i>` : ""}${L === mine && L !== right ? ` <i class="tag">Your answer</i>` : ""}${L === mine && L === right ? ` <i class="tag">Your answer</i>` : ""}</span></div>`; }).join("")}</div>`;
+    });
+    const nextBtn = kind2 === "pre" && testOpen("post") ? `<a class="btn gold" href="#/test/post" style="text-decoration:none">Go to the Post-test</a> ` : "";
+    html += `<div class="nav noprint"><div>${nextBtn}${homeBtn}</div><button class="btn light" onclick="window.print()">Print my result</button></div>`;
+    shell(html);
+    window.scrollTo(0, 0);
+  }
+
+  intro();
+}
+
+/* ---------------- admin: test scores ---------------- */
+async function adminTests() {
+  const box = document.getElementById("adm");
+  if (PREVIEW) { box.innerHTML = `<div class="msg badm">Test scores show only when the page is connected to Supabase.</div>`; return; }
+  box.innerHTML = "Loading test scores…";
+  const r = await listTests();
+  if (r.error) { box.innerHTML = `<div class="msg badm">${esc(r.error.message)}<br>If this says the table or function does not exist, run inset-tests.sql in Supabase first.</div>`; return; }
+  const all = r.data, keys = r.keys;
+  const people = {};
+  all.forEach(x => { const p = people[x.user_id] = people[x.user_id] || { name: x.name, department: x.department }; p[x.kind] = x; if (x.kind === "post" || !p.name) { p.name = x.name || p.name; p.department = x.department || p.department; } });
+  const list = Object.entries(people).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
+  const preRows = all.filter(x => x.kind === "pre"), postRows = all.filter(x => x.kind === "post");
+  const mean = a => a.length ? (a.reduce((s, v) => s + v, 0) / a.length) : null;
+  const f2 = v => v == null ? "–" : v.toFixed(2);
+  const both = list.filter(([, p]) => p.pre && p.post);
+  const gains = both.map(([, p]) => p.post.score - p.pre.score);
+  let h = `<div class="noprint" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><button class="btn" id="tcsv">Download CSV</button><button class="btn light" id="tpr">Print report</button></div>
+    <span class="stat"><b>${preRows.length}</b>took the Pre-test</span><span class="stat"><b>${postRows.length}</b>took the Post-test</span>
+    <span class="stat"><b>${f2(mean(preRows.map(x => x.score)))}</b>Pre-test mean (out of 20)</span>
+    <span class="stat"><b>${f2(mean(postRows.map(x => x.score)))}</b>Post-test mean (out of 20)</span>
+    <span class="stat"><b>${gains.length ? (mean(gains) >= 0 ? "+" : "") + f2(mean(gains)) : "–"}</b>mean gain (${both.length} took both)</span>
+    <table class="res"><tr><th>#</th><th>Name</th><th>Department</th><th>Pre-test</th><th>Post-test</th><th>Gain</th><th class="noprint">Allow retake</th></tr>
+    ${list.length ? list.map(([uid, p], i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(p.department)}</td>
+      <td class="n">${p.pre ? p.pre.score : "–"}</td><td class="n">${p.post ? p.post.score : "–"}</td>
+      <td class="n">${p.pre && p.post ? ((p.post.score - p.pre.score >= 0 ? "+" : "") + (p.post.score - p.pre.score)) : "–"}</td>
+      <td class="noprint">${p.pre ? `<button class="btn light rs" data-id="${p.pre.id}" style="padding:4px 10px;font-size:13px">Pre</button>` : ""} ${p.post ? `<button class="btn light rs" data-id="${p.post.id}" style="padding:4px 10px;font-size:13px">Post</button>` : ""}</td></tr>`).join("")
+      : `<tr><td colspan="7">No one has taken the tests yet.</td></tr>`}</table>
+    <div id="tm"></div>`;
+  // item analysis
+  const pctRight = (rows, kind, i) => { if (!rows.length || !keys[kind]) return null; return rows.filter(x => (x.answers || [])[i] === keys[kind][i]).length / rows.length * 100; };
+  h += `<h3>Item analysis (percent of participants who got the item right)</h3>
+    <table class="res"><tr><th>Item</th><th>Topic</th><th>Pre-test</th><th>Post-test</th></tr>
+    ${TESTS.pre.items.map((_, i) => { const a = pctRight(preRows, "pre", i), b = pctRight(postRows, "post", i);
+      return `<tr><td class="n">${i + 1}</td><td>${esc(TEST_PARTS[Math.floor(i / 5)].split(":")[0])}</td><td class="n">${a == null ? "–" : Math.round(a) + "%"}</td><td class="n">${b == null ? "–" : Math.round(b) + "%"}</td></tr>`; }).join("")}</table>
+    <p class="note">Allow retake: deletes that teacher's saved Pre-test or Post-test so they can take it again. Click once, then click again to confirm.</p>`;
+  box.innerHTML = h;
+  document.getElementById("tpr").onclick = () => window.print();
+  box.querySelectorAll(".rs").forEach(b => {
+    let armed = false;
+    b.onclick = async () => {
+      if (!armed) { armed = true; b.textContent = "Confirm?"; b.classList.add("danger"); b.style.color = "#fff"; return; }
+      const d = await sb.from("inset_tests").delete().eq("id", +b.dataset.id);
+      if (d.error) { document.getElementById("tm").innerHTML = `<div class="msg badm">${esc(d.error.message)}</div>`; return; }
+      adminTests();
+    };
+  });
+  document.getElementById("tcsv").onclick = () => {
+    const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const head = ["name", "department", "pre_score", "post_score", "gain", "pre_submitted_at", "post_submitted_at"];
+    for (let i = 1; i <= 20; i++) head.push("pre_item" + i); for (let i = 1; i <= 20; i++) head.push("post_item" + i);
+    const lines = [head.map(q).join(",")];
+    list.forEach(([, p]) => {
+      const line = [p.name, p.department, p.pre ? p.pre.score : "", p.post ? p.post.score : "", p.pre && p.post ? p.post.score - p.pre.score : "", p.pre ? p.pre.created_at : "", p.post ? p.post.created_at : ""];
+      for (let i = 0; i < 20; i++) line.push(p.pre ? (p.pre.answers || [])[i] : ""); for (let i = 0; i < 20; i++) line.push(p.post ? (p.post.answers || [])[i] : "");
+      lines.push(line.map(q).join(","));
+    });
+    const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "INSET2026_pretest_posttest_scores.csv"; a.click();
+  };
 }
 
 function gate(title, text) {
