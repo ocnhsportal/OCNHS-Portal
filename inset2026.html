@@ -166,9 +166,40 @@
     .lk .opts span{width:44px;height:44px}
     .grid2,.sess{grid-template-columns:1fr}
   }
+  /* ---------- printable blank forms (admin and principal) ---------- */
+  .pf{background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;line-height:1.35;padding:28px 34px;max-width:820px;margin:16px auto 0;border-radius:8px}
+  .pf + .pf{margin-top:18px}
+  .pf .ph{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:10px;text-align:center;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}
+  .pf .ph img{width:60px;height:60px;object-fit:contain}
+  .pf .ph .r{font-size:11px}.pf .ph .s{font-weight:700;font-size:14px}.pf .ph .t{font-weight:700;font-size:16px;margin-top:4px;letter-spacing:.04em}
+  .pf .info{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:8px 0 10px}
+  .pf .info div{white-space:nowrap}.pf .ln{display:inline-block;border-bottom:1px solid #111;min-width:150px;width:62%;height:14px;vertical-align:bottom}
+  .pf .dir{font-style:italic;margin:6px 0 10px}
+  .pf .part{font-weight:700;margin:12px 0 4px;font-size:13px}
+  .pf .it{margin:6px 0 8px;break-inside:avoid;page-break-inside:avoid}
+  .pf .it .o{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;margin:3px 0 0 22px}
+  .pf table{width:100%;border-collapse:collapse;margin:6px 0 10px}
+  .pf th,.pf td{border:1px solid #111;padding:4px 6px;vertical-align:top}
+  .pf th{background:#EDEDED;font-size:11.5px}
+  .pf td.c{width:38px;text-align:center}
+  .pf tr{break-inside:avoid;page-break-inside:avoid}
+  .pf .sec{font-weight:700;margin:12px 0 2px;font-size:13px;background:none;color:#111;padding:0}
+  .pf .lines div{border-bottom:1px solid #111;height:22px}
+  .pf .ans{display:grid;grid-template-columns:1fr 1fr;gap:0 40px;margin-top:10px}
+  .pf .ar{display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px dotted #999;font-size:14px}
+  .pf .ar b{width:26px;text-align:right}
+  .pf .bub{display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid #111;border-radius:50%;font-size:11px}
+  .pf .sp{margin:8px 0 2px;font-weight:700}.pf .sp small{font-weight:400}
+  .pf .box{display:inline-block;width:13px;height:13px;border:1.5px solid #111;vertical-align:-2px;margin-right:6px}
+  .pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  .pbar select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);font-size:15px}
   @media print{
     body{background:#fff}.bigword,.tabs,.noprint,footer,.preview{display:none!important}
     .sheet{box-shadow:none}
+    body.printing #app > :not(#pfwrap){display:none!important}
+    body.printing #pfwrap .pf{margin:0;padding:0;max-width:none;border-radius:0}
+    body.printing #pfwrap .pf + .pf{page-break-before:always;break-before:page}
+    @page{size:A4;margin:14mm 14mm}
   }
 </style>
 </head>
@@ -231,6 +262,10 @@ const SPEAKER_ITEMS = ["Presented session objectives clearly.","The resource spe
 let settings = null;
 let ME = null; // logged-in portal account (profile)
 const IS_ADMIN = () => PREVIEW || (ME && ME.role === "Admin");
+let ME_EMAIL = ""; // login email of the signed-in account
+// Admins and the principal (emails listed in Admin → Settings) can print the blank forms.
+const IS_PRINCIPAL = () => !!ME_EMAIL && (settings.principalEmails || []).some(e => e.toLowerCase() === ME_EMAIL.toLowerCase());
+const CAN_PRINT = () => IS_ADMIN() || IS_PRINCIPAL();
 
 /* ---------------- data layer ---------------- */
 async function loadSettings() {
@@ -281,7 +316,7 @@ function logoHTML() {
   return `<div class="logos"><div class="logo"><img src="${DEPED_LOGO}" alt="Department of Education seal"></div><div class="logo"><img src="${school}" alt="Oroquieta City National High School logo"></div></div>`;
 }
 function footerHTML() {
-  return `<footer>IN-SERVICE TRAINING (INSET) 2026<br>SCHOOL QUALITY ASSURANCE, MONITORING AND EVALUATION<br>${esc(settings.school.toUpperCase())}<br>ALL RIGHTS RESERVED 2026<br><a href="index.html">← Back to the School Portal</a>${IS_ADMIN() ? ` · <a href="#/admin">Admin</a>` : ""}</footer>`;
+  return `<footer>IN-SERVICE TRAINING (INSET) 2026<br>SCHOOL QUALITY ASSURANCE, MONITORING AND EVALUATION<br>${esc(settings.school.toUpperCase())}<br>ALL RIGHTS RESERVED 2026<br><a href="index.html">← Back to the School Portal</a>${CAN_PRINT() ? ` · <a href="#/print">Print blank forms</a>` : ""}${IS_ADMIN() ? ` · <a href="#/admin">Admin</a>` : ""}</footer>`;
 }
 function interpret(mean, scale) {
   if (mean == null || isNaN(mean)) return "–";
@@ -297,6 +332,7 @@ async function route() {
   window.scrollTo(0, 0);
   if (h.startsWith("#/day/")) return renderForm(parseInt(h.split("/")[2], 10));
   if (h.startsWith("#/test/")) return renderTest(h.split("/")[2]);
+  if (h.startsWith("#/print")) return renderPrint();
   if (h.startsWith("#/admin")) return renderAdmin();
   return renderLanding();
 }
@@ -329,6 +365,7 @@ function renderLanding() {
       ? `<a class="daybtn" href="#/day/${i + 1}">${esc(d.label.toUpperCase())} ( ${esc(d.date)} )</a>`
       : `<span class="daybtn closed">${esc(d.label.toUpperCase())} ( ${esc(d.date)} ) · Closed</span>`).join("")}
     ${testButtonsHTML()}
+    ${CAN_PRINT() ? `<h3 style="margin-top:18px">For the admin and principal</h3><a class="daybtn" href="#/print">PRINT BLANK FORMS</a>` : ""}
   </div>
   ${footerHTML()}`;
   const sl = [...app.querySelectorAll(".slide")], dots = [...app.querySelectorAll(".dots button")];
@@ -462,7 +499,7 @@ function adminLogin() {
 }
 function adminShell(tab) {
   app.innerHTML = `<div class="sheet" style="max-width:960px"><div class="top">INSET 2026 · Admin</div>
-    <div class="tabs noprint"><button data-t="results">Evaluation results</button><button data-t="tests">Pre-test and Post-test scores</button><button data-t="settings">Settings</button>
+    <div class="tabs noprint"><button data-t="results">Evaluation results</button><button data-t="tests">Pre-test and Post-test scores</button><button data-t="settings">Settings</button><a class="btn light" href="#/print" style="text-decoration:none;padding:8px 16px">Print blank forms</a>
     <a class="btn light" href="#/" style="text-decoration:none;padding:8px 16px">Home</a></div><div id="adm"></div></div>`;
   app.querySelectorAll(".tabs button[data-t]").forEach(b => { b.classList.toggle("on", b.dataset.t === tab); b.onclick = () => adminShell(b.dataset.t); });
   if (tab === "results") adminResults(); else if (tab === "tests") adminTests(); else adminSettings();
@@ -562,6 +599,8 @@ function adminSettings() {
       <h3>Pre-test and Post-test</h3>
       <label class="check"><input type="checkbox" id="t_pre_open" ${s.tests && s.tests.pre === false ? "" : "checked"}> Pre-test is open</label>
       <label class="check"><input type="checkbox" id="t_post_open" ${s.tests && s.tests.post === true ? "checked" : ""}> Post-test is open <span style="font-weight:400;color:var(--muted)">(tick this only at the end of the training, then click Save settings)</span></label>
+      <h3>Who can print the blank forms</h3>
+      <div class="q"><label class="ql">Principal's School Portal login email (one per line)</label><div class="hint">Admins can always print. Add the email the principal uses to log in to the School Portal.</div><textarea id="prin" rows="2">${esc((s.principalEmails || []).join("\n"))}</textarea></div>
       <div class="q"><label class="ql">Departments / learning areas (one per line)</label><textarea id="deps" rows="6">${esc(s.departments.join("\n"))}</textarea></div>
       <div class="q"><label class="ql">Positions (one per line)</label><textarea id="pos" rows="6">${esc(s.positions.join("\n"))}</textarea></div>
       <div id="sm"></div><button class="btn gold" id="sv">Save settings</button>`;
@@ -588,6 +627,92 @@ function adminSettings() {
     s.tests = { pre: document.getElementById("t_pre_open").checked, post: document.getElementById("t_post_open").checked };
     s.departments = document.getElementById("deps").value.split("\n").map(x => x.trim()).filter(Boolean);
     s.positions = document.getElementById("pos").value.split("\n").map(x => x.trim()).filter(Boolean);
+    s.principalEmails = document.getElementById("prin").value.split("\n").map(x => x.trim()).filter(Boolean);
+  };
+  draw();
+}
+
+
+/* ================= PRINT BLANK FORMS (admin and principal only) ================= */
+function pfHead(title) {
+  const school = settings.logoUrl ? esc(settings.logoUrl) : OCNHS_LOGO;
+  return `<div class="ph"><img src="${DEPED_LOGO}" alt="DepEd seal"><div><div class="r">Republic of the Philippines · Department of Education</div>
+    <div class="s">${esc(settings.school.toUpperCase())}</div><div class="r">${esc(settings.title)}${settings.venue ? " · " + esc(settings.venue) : ""}</div>
+    <div class="t">${esc(title)}</div></div><img src="${school}" alt="School logo"></div>`;
+}
+const pfLine = label => `<div>${label}: <span class="ln"></span></div>`;
+function pfQuestionnaire(kind) {
+  const T = TESTS[kind], per = Math.ceil(T.items.length / TEST_PARTS.length);
+  let html = "";
+  T.items.forEach((it, i) => {
+    if (i % per === 0 && TEST_PARTS[i / per]) html += `<div class="part">${esc(TEST_PARTS[i / per])}</div>`;
+    html += `<div class="it"><b>${i + 1}.</b> ${esc(it[0])}<div class="o">${it[1].map((o, j) => `<div>${LETTERS[j]}. ${esc(o)}</div>`).join("")}</div></div>`;
+  });
+  return `<div class="pf">${pfHead("INSET 2026 " + T.label.toUpperCase() + " QUESTIONNAIRE")}
+    <div class="dir">Directions: Read each item carefully. Write the letter of the best answer on the separate answer sheet. Do not write on this questionnaire.</div>${html}</div>`;
+}
+function pfAnswerSheet(kind) {
+  const T = TESTS[kind], n = T.items.length, half = Math.ceil(n / 2);
+  const row = i => `<div class="ar"><b>${i + 1}.</b>${LETTERS.map(L => `<span class="bub">${L}</span>`).join("")}</div>`;
+  const col = (a, b) => Array.from({ length: b - a }, (_, k) => row(a + k)).join("");
+  return `<div class="pf">${pfHead("INSET 2026 " + T.label.toUpperCase() + " ANSWER SHEET")}
+    <div class="info">${pfLine("Name")}${pfLine("Department")}${pfLine("Position")}${pfLine("Date")}</div>
+    <div class="dir">Directions: Shade the circle of the letter of your answer. Use a black or blue pen. Shade only one circle per item.</div>
+    <div class="ans"><div>${col(0, half)}</div><div>${col(half, n)}</div></div>
+    <div style="margin-top:22px;display:flex;justify-content:space-between"><div>Score: <span class="ln" style="width:80px;min-width:80px"></span> / ${n}</div><div>Checked by: <span class="ln" style="width:200px;min-width:200px"></span></div></div></div>`;
+}
+function pfEvaluation(dayIdx) {
+  const day = settings.days[dayIdx] || { label: "Day", date: "", sessions: [] };
+  const scale = s => `<div class="dir" style="margin:2px 0 4px">Rating scale: 4 - ${s[0]} · 3 - ${s[1]} · 2 - ${s[2]} · 1 - ${s[3]}. Put a check (✓) under the column of your response.</div>`;
+  const table = (items, s) => `<table><tr><th style="text-align:left">Statement</th><th>4</th><th>3</th><th>2</th><th>1</th></tr>${items.map((it, i) => `<tr><td>${i + 1}. ${esc(it)}</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>`).join("")}</table>`;
+  const lines = (q, k) => `<div style="margin:6px 0 2px">${esc(q)}</div><div class="lines">${"<div></div>".repeat(k || 3)}</div>`;
+  const sec = key => { const S = SECTIONS[key]; return `<div class="sec">${esc(S.title)}</div>${scale(S.scale)}${table(S.items, S.scale)}${(S.open || []).map(o => lines(o[1])).join("")}`; };
+  const sessions = day.sessions || [];
+  return `<div class="pf">${pfHead("END-OF-DAY EVALUATION · " + day.label.toUpperCase() + (day.date ? " (" + day.date + ")" : ""))}
+    <div class="dir">We are interested in your feedback about the content and process of the program. Please give us your honest opinion on this evaluation form.</div>
+    <div class="sec">I. Participant's Profile</div>
+    <div class="info">${pfLine("Department / Learning Area")}${pfLine("Name (ALL CAPS)")}${pfLine("Age")}${pfLine("Sex")}${pfLine("Position / Designation")}</div>
+    ${sec("food")}${sec("venue")}${sec("tech")}${sec("pmt")}
+    <div class="sec">VI. Resource Speakers</div>${scale(AGREE)}
+    ${sessions.length ? sessions.map(s => `<div class="sp">${esc(s.title || "Session")} <small>· ${esc(s.speaker || "")}</small></div>${table(SPEAKER_ITEMS, AGREE)}`).join("")
+      : `<div class="sp">Session: <span class="ln"></span> Speaker: <span class="ln"></span></div>${table(SPEAKER_ITEMS, AGREE)}`}
+    <div class="sec">Privacy Statement</div>
+    <div style="font-size:11.5px">The Department of Education (DepEd) is bound by law under the Data Privacy Act of 2012 (RA 10173). By ticking the box below, you give your consent to ${esc(settings.school)}, as organizer of INSET 2026, to collect, process, and keep your personal information for lawful purposes related to the evaluation of this training. Your responses will be used only to evaluate and improve the school's training programs.</div>
+    <div style="margin-top:8px"><span class="box"></span>I confirm that I have read the statement above and agree to it.</div>
+    <div style="margin-top:22px;text-align:right">Signature over printed name: <span class="ln" style="width:240px;min-width:240px"></span></div></div>`;
+}
+function renderPrint() {
+  if (!CAN_PRINT()) {
+    app.innerHTML = `<div class="sheet done"><h2>For the admin and principal only</h2><p>Only the School Portal admin and the principal can print the blank forms.</p><a class="btn" href="#/" style="text-decoration:none">Back to home</a></div>`;
+    return;
+  }
+  const dayOpts = settings.days.map((d, i) => `<option value="eval:${i}">Evaluation sheet · ${esc(d.label)}${d.date ? " (" + esc(d.date) + ")" : ""}</option>`).join("");
+  app.innerHTML = `<div class="sheet noprint" style="max-width:960px"><div class="top">INSET 2026 · Print blank forms</div>
+    <p class="note">Choose a form, then click Print. These blank copies are for teachers who will answer on paper. The answer key is not included.</p>
+    <div class="pbar"><select id="pfsel">
+      <option value="q:pre">Pre-test questionnaire</option><option value="a:pre">Pre-test answer sheet</option>
+      <option value="q:post">Post-test questionnaire</option><option value="a:post">Post-test answer sheet</option>
+      ${dayOpts}<option value="eval:all">Evaluation sheets · all days</option>
+      <option value="all">Everything (all of the above)</option></select>
+      <button class="btn gold" id="pfgo">Print</button>
+      <a class="btn light" href="#/" style="text-decoration:none">Home</a>${IS_ADMIN() ? ` <a class="btn light" href="#/admin" style="text-decoration:none">Admin</a>` : ""}</div>
+    <p class="note">Tip: in the print window, choose paper size A4 and turn off "Headers and footers".</p></div>
+    <div id="pfwrap"></div>${footerHTML()}`;
+  const wrap = document.getElementById("pfwrap"), sel = document.getElementById("pfsel");
+  const build = v => {
+    const evals = () => settings.days.map((_, i) => pfEvaluation(i)).join("");
+    if (v === "all") return pfQuestionnaire("pre") + pfAnswerSheet("pre") + pfQuestionnaire("post") + pfAnswerSheet("post") + evals();
+    const [t, k] = v.split(":");
+    if (t === "q") return pfQuestionnaire(k);
+    if (t === "a") return pfAnswerSheet(k);
+    return k === "all" ? evals() : pfEvaluation(+k);
+  };
+  const draw = () => { wrap.innerHTML = build(sel.value); };
+  sel.onchange = draw;
+  document.getElementById("pfgo").onclick = () => {
+    document.body.classList.add("printing");
+    window.print();
+    setTimeout(() => document.body.classList.remove("printing"), 500);
   };
   draw();
 }
@@ -859,6 +984,7 @@ async function init() {
   if (!PREVIEW) {
     const { data } = await sb.auth.getSession();
     if (!data.session) return gate("Teachers only", "Please log in to the OCNHS School Portal first using your teacher account. Then click the INSET 2026 tab.");
+    ME_EMAIL = data.session.user.email || "";
     const r = await sb.from("profiles").select("id,full_name,role,status").eq("id", data.session.user.id).maybeSingle();
     ME = r.data;
     if (!ME || ME.status !== "approved" || !["Teacher", "Admin"].includes(ME.role))
