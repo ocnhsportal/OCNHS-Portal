@@ -196,6 +196,7 @@
   @media print{
     body{background:#fff}.bigword,.tabs,.noprint,footer,.preview{display:none!important}
     .sheet{box-shadow:none}
+    html,body.printing{background:#fff!important}
     body.printing #app > :not(#pfwrap){display:none!important}
     body.printing #pfwrap .pf{margin:0;padding:0;max-width:none;border-radius:0}
     body.printing #pfwrap .pf + .pf{page-break-before:always;break-before:page}
@@ -681,6 +682,23 @@ function pfEvaluation(dayIdx) {
     <div style="margin-top:8px"><span class="box"></span>I confirm that I have read the statement above and agree to it.</div>
     <div style="margin-top:22px;text-align:right">Signature over printed name: <span class="ln" style="width:240px;min-width:240px"></span></div></div>`;
 }
+function pfAnswerKey(kind, key) {
+  const T = TESTS[kind], n = T.items.length, half = Math.ceil(n / 2);
+  const row = i => { const L = key[i], j = LETTERS.indexOf(L); return `<tr><td class="c"><b>${i + 1}</b></td><td class="c"><b>${esc(L)}</b></td><td>${j >= 0 ? esc(T.items[i][1][j]) : ""}</td></tr>`; };
+  const tbl = (a, b) => `<table><tr><th>Item</th><th>Key</th><th style="text-align:left">Correct answer</th></tr>${Array.from({ length: b - a }, (_, k) => row(a + k)).join("")}</table>`;
+  return `<div class="pf">${pfHead("INSET 2026 " + T.label.toUpperCase() + " ANSWER KEY")}
+    <div class="dir" style="font-weight:700;font-style:normal">CONFIDENTIAL: for the checker only. Do not give this page to the participants.</div>
+    ${tbl(0, half)}${tbl(half, n)}</div>`;
+}
+let PRINT_KEYS = null;
+async function loadPrintKeys() {
+  if (PRINT_KEYS) return PRINT_KEYS;
+  if (PREVIEW) return { error: { message: "The answer key works only when the page is connected to Supabase." } };
+  const r = await sb.rpc("inset_print_keys");
+  if (r.error) return { error: r.error };
+  PRINT_KEYS = r.data || {};
+  return PRINT_KEYS;
+}
 function renderPrint() {
   if (!CAN_PRINT()) {
     app.innerHTML = `<div class="sheet done"><h2>For the admin and principal only</h2><p>Only the School Portal admin and the principal can print the blank forms.</p><a class="btn" href="#/" style="text-decoration:none">Back to home</a></div>`;
@@ -692,6 +710,7 @@ function renderPrint() {
     <div class="pbar"><select id="pfsel">
       <option value="q:pre">Pre-test questionnaire</option><option value="a:pre">Pre-test answer sheet</option>
       <option value="q:post">Post-test questionnaire</option><option value="a:post">Post-test answer sheet</option>
+      <option value="k:pre">Pre-test answer key (confidential)</option><option value="k:post">Post-test answer key (confidential)</option>
       ${dayOpts}<option value="eval:all">Evaluation sheets · all days</option>
       <option value="all">Everything (all of the above)</option></select>
       <button class="btn gold" id="pfgo">Print</button>
@@ -699,7 +718,13 @@ function renderPrint() {
     <p class="note">Tip: in the print window, choose paper size A4 and turn off "Headers and footers".</p></div>
     <div id="pfwrap"></div>${footerHTML()}`;
   const wrap = document.getElementById("pfwrap"), sel = document.getElementById("pfsel");
-  const build = v => {
+  const build = async v => {
+    if (v.startsWith("k:")) {
+      const k = v.split(":")[1], keys = await loadPrintKeys();
+      if (keys.error) return `<div class="pf"><p><b>The answer key could not be loaded.</b> ${esc(keys.error.message)}</p></div>`;
+      if (!Array.isArray(keys[k])) return `<div class="pf"><p><b>The answer key is not available.</b></p></div>`;
+      return pfAnswerKey(k, keys[k]);
+    }
     const evals = () => settings.days.map((_, i) => pfEvaluation(i)).join("");
     if (v === "all") return pfQuestionnaire("pre") + pfAnswerSheet("pre") + pfQuestionnaire("post") + pfAnswerSheet("post") + evals();
     const [t, k] = v.split(":");
@@ -707,7 +732,7 @@ function renderPrint() {
     if (t === "a") return pfAnswerSheet(k);
     return k === "all" ? evals() : pfEvaluation(+k);
   };
-  const draw = () => { wrap.innerHTML = build(sel.value); };
+  const draw = async () => { const v = sel.value; wrap.innerHTML = `<div class="pf"><p>Loading…</p></div>`; const html = await build(v); if (sel.value === v) wrap.innerHTML = html; };
   sel.onchange = draw;
   document.getElementById("pfgo").onclick = () => {
     document.body.classList.add("printing");
