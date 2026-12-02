@@ -600,6 +600,9 @@ function adminSettings() {
       <h3>Pre-test and Post-test</h3>
       <label class="check"><input type="checkbox" id="t_pre_open" ${s.tests && s.tests.pre === false ? "" : "checked"}> Pre-test is open</label>
       <label class="check"><input type="checkbox" id="t_post_open" ${s.tests && s.tests.post === true ? "checked" : ""}> Post-test is open <span style="font-weight:400;color:var(--muted)">(tick this only at the end of the training, then click Save settings)</span></label>
+      <label class="check"><input type="checkbox" id="t_shuffle" ${s.tests && s.tests.shuffle ? "checked" : ""}> Shuffle the order of the questions for each teacher</label>
+      <label class="check"><input type="checkbox" id="t_shuffle_ch" ${s.tests && s.tests.shuffleChoices ? "checked" : ""}> Shuffle the order of the choices (A, B, C, D) for each teacher</label>
+      <p class="note" style="margin:4px 0 0">Shuffling applies only to teachers who answer online. Scores stay correct. The printed questionnaires and answer keys keep the original order.</p>
       <h3>Who can print the blank forms</h3>
       <div class="q"><label class="ql">Principal's School Portal login email (one per line)</label><div class="hint">Admins can always print. Add the email the principal uses to log in to the School Portal.</div><textarea id="prin" rows="2">${esc((s.principalEmails || []).join("\n"))}</textarea></div>
       <div class="q"><label class="ql">Departments / learning areas (one per line)</label><textarea id="deps" rows="6">${esc(s.departments.join("\n"))}</textarea></div>
@@ -625,7 +628,8 @@ function adminSettings() {
       de.querySelectorAll("[data-f]").forEach(el => d[el.dataset.f] = el.type === "checkbox" ? el.checked : el.value.trim());
       d.sessions = [...de.querySelectorAll(".sess")].map(row => ({ title: row.querySelector('[data-g="title"]').value.trim(), speaker: row.querySelector('[data-g="speaker"]').value.trim() }));
     });
-    s.tests = { pre: document.getElementById("t_pre_open").checked, post: document.getElementById("t_post_open").checked };
+    s.tests = { pre: document.getElementById("t_pre_open").checked, post: document.getElementById("t_post_open").checked,
+      shuffle: document.getElementById("t_shuffle").checked, shuffleChoices: document.getElementById("t_shuffle_ch").checked };
     s.departments = document.getElementById("deps").value.split("\n").map(x => x.trim()).filter(Boolean);
     s.positions = document.getElementById("pos").value.split("\n").map(x => x.trim()).filter(Boolean);
     s.principalEmails = document.getElementById("prin").value.split("\n").map(x => x.trim()).filter(Boolean);
@@ -883,11 +887,20 @@ async function renderTest(kind) {
   }
 
   function paper() {
+    // Shuffling (Admin → Settings) changes only the order on screen. Answers are still saved
+    // against the original item number and letter, so scoring and the answer key stay correct.
+    const tset = settings.tests || {}, shQ = !!tset.shuffle, shC = !!tset.shuffleChoices;
+    const mix = a => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
+    if (!state.order) {
+      state.order = T.items.map((_, i) => i); if (shQ) mix(state.order);
+      state.ch = T.items.map(it => { const o = it[1].map((_, j) => j); return shC ? mix(o) : o; });
+    }
     let html = `<div class="top">INSET 2026 · ${esc(T.label)}</div><div class="req">* Answer all ${T.items.length} items</div>`;
-    T.items.forEach((it, i) => {
-      if (i % 5 === 0) html += `<div class="sec">${esc(TEST_PARTS[i / 5])}</div>`;
-      html += `<div class="tq" data-i="${i}"><div class="stem">${i + 1}. ${esc(it[0])}</div>
-        ${it[1].map((c, j) => `<label class="ch${state.answers[i] === LETTERS[j] ? " sel" : ""}"><input type="radio" name="tq${i}" value="${LETTERS[j]}" ${state.answers[i] === LETTERS[j] ? "checked" : ""}><span><b>${LETTERS[j]}.</b> ${esc(c)}</span></label>`).join("")}
+    state.order.forEach((i, pos) => {
+      const it = T.items[i];
+      if (!shQ && i % 5 === 0) html += `<div class="sec">${esc(TEST_PARTS[i / 5])}</div>`;
+      html += `<div class="tq" data-i="${i}"><div class="stem">${pos + 1}. ${esc(it[0])}</div>
+        ${state.ch[i].map((j, d) => `<label class="ch${state.answers[i] === LETTERS[j] ? " sel" : ""}"><input type="radio" name="tq${i}" value="${LETTERS[j]}" ${state.answers[i] === LETTERS[j] ? "checked" : ""}><span><b>${LETTERS[d]}.</b> ${esc(it[1][j])}</span></label>`).join("")}
         <div class="err">Please choose an answer.</div></div>`;
     });
     html += `<div id="formMsg"></div><div class="nav"><div><button class="btn light" id="back">Back</button> <button class="btn" id="sub">Submit</button></div>
